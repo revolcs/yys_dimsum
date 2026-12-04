@@ -71,7 +71,7 @@ h1 mark{background:var(--acc);color:var(--acc-ink);padding:0 .2em;border-radius:
 .tnrow{display:flex;flex-direction:column;gap:4px;font-size:.8rem;font-weight:800;color:var(--ink-soft)}
 .gin{font:inherit;font-size:.9rem;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--paper);color:var(--ink);width:100%;min-width:0;box-sizing:border-box}
 .gitems{display:flex;flex-direction:column;gap:8px}
-.grow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.grow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px;align-items:center}
 .grow .btn{padding:6px 10px}
 .tab{padding:7px!important}
 .jump{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 4px;margin-inline:-2px}
@@ -1096,7 +1096,7 @@ const gTagOf=k=>GW.tags.find(t=>t.k===k);
 let gClosed=null;
 const gClosedSet=()=>{if(!gClosed){try{const v=JSON.parse(pref("gSecClosed")||"[]");gClosed=new Set(Array.isArray(v)?v:[])}catch(e){gClosed=new Set()}}return gClosed};
 function gSaveClosed(){try{pref("gSecClosed",JSON.stringify([...gClosedSet()]))}catch(e){}}
-function gCard(wk,wi){
+function gCard(wk,wi,nb){
   const card=document.createElement("section");card.className="gwk";
   const L=(Array.isArray(wk.items)?wk.items:[]).filter(it=>it&&/^https:\/\//.test(String(it.url||"")));
   const own=it=>{const t=String(it.title||"").trim();return t&&t!==String(it.url)?t:""};
@@ -1109,7 +1109,10 @@ function gCard(wk,wi){
     const g=document.createElement("span");g.className="gg";g.textContent="開新窗 ↗";
     a.append(t,g);card.append(a)});
   if(!L.length&&!title){const p=document.createElement("p");p.className="sub";p.style.margin="0";p.textContent="（未有連結）";card.append(p)}
-  if(gOwn()){const bar=document.createElement("div");bar.className="gbar";bar.style.marginTop="6px";const e=document.createElement("button");e.type="button";e.className="btn ghost";e.textContent="✏️ 修改";e.onclick=()=>gOpen(wi);bar.append(e);card.append(bar)}
+  if(gOwn()){const bar=document.createElement("div");bar.className="gbar";bar.style.marginTop="6px";const e=document.createElement("button");e.type="button";e.className="btn ghost";e.textContent="✏️ 修改";e.onclick=()=>gOpen(wi);
+    if(nb){const mk=(t,l,fn,dis)=>{const x=document.createElement("button");x.type="button";x.className="btn ghost gren";x.textContent=t;x.setAttribute("aria-label",l);x.disabled=!!dis;x.onclick=fn;return x};
+      bar.append(mk("▲","連結上移",()=>gMoveWk(wi,nb.prev),nb.prev==null),mk("▼","連結下移",()=>gMoveWk(wi,nb.next),nb.next==null))}
+    bar.append(e);card.append(bar)}
   return card;
 }
 function drawGuide(){
@@ -1150,7 +1153,7 @@ function drawGuide(){
       hd.append(tools)}
     wrap.append(hd,body);
     if(!s.weeks.length){const p=document.createElement("p");p.className="sub";p.style.margin="4px 2px";p.textContent="未有連結，喺「✏️ 修改」入面揀呢個標籤就會歸到呢度";body.append(p)}
-    s.weeks.forEach(({wk,wi})=>body.append(gCard(wk,wi)));
+    s.weeks.forEach(({wk,wi},ix)=>body.append(gCard(wk,wi,gOwn()?{prev:ix>0?s.weeks[ix-1].wi:null,next:ix<s.weeks.length-1?s.weeks[ix+1].wi:null}:null)));
     box.append(wrap);
   });
 }
@@ -1195,6 +1198,16 @@ function gMoveSec(tk,dir){
     return {weeks:cur.weeks,tags:T};
   },"調整攻略分隔次序："+((gTagOf(tk)||{}).name||""));
 }
+function gMoveWk(wi,nj){
+  if(nj==null)return;
+  const sig=o=>JSON.stringify(o);
+  gMutate(cur=>{
+    const a=cur.weeks.slice();
+    if(!a[wi]||!a[nj]||sig(a[wi])!==sig(GW.weeks[wi])||sig(a[nj])!==sig(GW.weeks[nj])){toast("攻略剛剛有更新，已重新載入，請再按一次");renderGuide();return null}
+    [a[wi],a[nj]]=[a[nj],a[wi]];
+    return {weeks:a,tags:cur.tags};
+  },"調整連結次序");
+}
 function gDelSec(tk){
   const t=gTagOf(tk);if(!t)return;
   if(GW.weeks.some(w=>Array.isArray(w.tags)&&w.tags.includes(tk))){toast("分隔入面仲有攻略，先改去其他分隔先可以刪除");return}
@@ -1216,7 +1229,8 @@ function gRow(t="",u=""){
   const row=document.createElement("div");row.className="grow";row.dataset.t=(t&&t!==u)?t:"";
   const b=document.createElement("input");b.type="url";b.placeholder="https://…";b.value=u;b.className="gin";b.setAttribute("aria-label","連結網址");
   const x=document.createElement("button");x.type="button";x.className="btn ghost";x.textContent="✕";x.setAttribute("aria-label","移除這條");x.onclick=()=>row.remove();
-  row.append(b,x);$("gfItems").append(row);
+  const mv=(t,l,d)=>{const y=document.createElement("button");y.type="button";y.className="btn ghost gmv";y.textContent=t;y.setAttribute("aria-label",l);y.onclick=()=>{const s=d<0?row.previousElementSibling:row.nextElementSibling;if(!s)return;d<0?s.before(row):s.after(row)};return y};
+  row.append(b,mv("▲","這條上移",-1),mv("▼","這條下移",1),x);$("gfItems").append(row);
 }
 function gTagsDraw(){
   const box=$("gfTags");box.replaceChildren();
@@ -1260,7 +1274,7 @@ async function guideSave(weeks,tags,msg){
     await ghGet(GH.PUB,"data/guides.json");
     await ghPut(GH.PUB,"data/guides.json",b64enc(json),msg);
     GW={built,weeks:fixed,tags};gClose();drawGuide();toast("攻略已儲存 ✧");return true;
-  }catch(e){const m="儲存失敗（"+(e.code||e.message||"網絡")+"），稍後再試";if(!$("gForm").hidden)$("gfMsg").textContent=m;toast(m);return false}
+  }catch(e){const m=e.code==="github_409"?"GitHub 剛好忙著同步，已自動重試幾次都未成功，請等幾秒再按一次儲存":"儲存失敗（"+(e.code||e.message||"網絡")+"），稍後再試";if(!$("gForm").hidden)$("gfMsg").textContent=m;toast(m);return false}
   finally{sv.disabled=false}
 }
 async function gSave(){
@@ -2469,7 +2483,7 @@ async function ghGet(repo,p){const j=await ghApi("GET",ghPath(repo,p)+"?ref="+en
 async function ghPut(repo,p,b64,msg){
   const key=repo+"/"+p;
   const put=()=>ghApi("PUT",ghPath(repo,p),{message:msg,content:b64,branch:GH_CFG.branch,...(GH.sha[key]?{sha:GH.sha[key]}:{})});
-  let j;try{j=await put()}catch(e){if(e.code==="github_409"||e.code==="github_422"){await ghGet(repo,p);j=await put()}else throw e}
+  let j;for(let i=0;;i++){try{j=await put();break}catch(e){if((e.code==="github_409"||e.code==="github_422")&&i<4){await new Promise(r=>setTimeout(r,500*(i+1)));await ghGet(repo,p);continue}throw e}}
   if(j&&j.content&&j.content.sha)GH.sha[key]=j.content.sha;return j;
 }
 async function ghDel(repo,p,msg){const key=repo+"/"+p;if(!GH.sha[key]&&!(await ghGet(repo,p)))return;await ghApi("DELETE",ghPath(repo,p),{message:msg,sha:GH.sha[key],branch:GH_CFG.branch},true);delete GH.sha[key]}
