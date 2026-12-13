@@ -2451,14 +2451,25 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("pane-
 
 const HOST_THEME=document.documentElement.getAttribute("data-theme");
 if(window.GH_CFG)$("tab-guide").hidden=false;
-const THEMES=[["auto","🌓","跟隨系統","自動"],["light","☀️","日間模式","日間"],["dark","🌙","夜間模式","夜間"]];
+const THEMES=[["auto","🌓","跟隨日出日落（香港）","自動"],["light","☀️","日間模式","日間"],["dark","🌙","夜間模式","夜間"]];
+/* 日出日落（NOAA 簡化公式，香港 22.3N 114.17E）；回傳當日日出、日落的 UTC 毫秒 */
+function sunTimes(d,lat,lon){
+  const rad=Math.PI/180,day=Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())/864e5);
+  const n=day-10957+0.5-lon/360,M=(357.5291+0.98560028*n)%360,C=1.9148*Math.sin(M*rad)+0.02*Math.sin(2*M*rad)+0.0003*Math.sin(3*M*rad);
+  const L=(M+C+180+102.9372)%360,J=n+0.0053*Math.sin(M*rad)-0.0069*Math.sin(2*L*rad),dec=Math.asin(Math.sin(L*rad)*Math.sin(23.44*rad));
+  const w=Math.acos((Math.sin(-0.833*rad)-Math.sin(lat*rad)*Math.sin(dec))/(Math.cos(lat*rad)*Math.cos(dec)))/rad/360;
+  const toMs=j=>(j+10957)*864e5;return{rise:toMs(J-w),set:toMs(J+w)};
+}
+function sunTheme(){const now=Date.now(),t=sunTimes(new Date(now+8*36e5),22.3,114.17);return now>=t.rise&&now<t.set?"light":"dark"}
 function applyTheme(m,announce){
   const R0=document.documentElement;
-  if(m==="auto"){if(HOST_THEME)R0.setAttribute("data-theme",HOST_THEME);else R0.removeAttribute("data-theme")}else R0.setAttribute("data-theme",m);
+  if(m==="auto")R0.setAttribute("data-theme",sunTheme());else R0.setAttribute("data-theme",m);
   const t=THEMES.find(x=>x[0]===m)||THEMES[0];$("themeFab").textContent=t[1]+" "+t[3];$("themeFab").setAttribute("aria-label",`日夜模式：${t[2]}（點一下切換）`);$("themeFab").title=`現在：${t[2]}`;
   if(announce)toast(`切換成${t[2]} ${t[1]}`);
 }
 let THEME=pref("theme")||"auto";if(!THEMES.some(x=>x[0]===THEME))THEME="auto";applyTheme(THEME);
+setInterval(()=>{if(THEME==="auto")applyTheme("auto")},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&THEME==="auto")applyTheme("auto")});
 $("themeFab").onclick=()=>{const i=THEMES.findIndex(x=>x[0]===THEME);THEME=THEMES[(i+1)%THEMES.length][0];pref("theme",THEME);applyTheme(THEME,true)};
 
 renderShiki();renderEggs();renderRes();
