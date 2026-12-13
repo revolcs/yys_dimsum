@@ -2451,8 +2451,8 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("pane-
 
 const HOST_THEME=document.documentElement.getAttribute("data-theme");
 if(window.GH_CFG)$("tab-guide").hidden=false;
-const THEMES=[["auto","🌓","跟隨日出日落（香港）","自動"],["light","☀️","日間模式","日間"],["dark","🌙","夜間模式","夜間"]];
-/* 日出日落（NOAA 簡化公式，香港 22.3N 114.17E）；回傳當日日出、日落的 UTC 毫秒 */
+const THEMES=[["auto","🌓","跟隨日出日落（GMT+8）","自動"],["light","☀️","日間模式","日間"],["dark","🌙","夜間模式","夜間"]];
+/* 日出日落（NOAA 簡化公式，GMT+8 時區，計算點 22.3N 114.17E）；回傳當日日出、日落的 UTC 毫秒 */
 function sunTimes(d,lat,lon){
   const rad=Math.PI/180,day=Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())/864e5);
   const n=day-10957+0.5-lon/360,M=(357.5291+0.98560028*n)%360,C=1.9148*Math.sin(M*rad)+0.02*Math.sin(2*M*rad)+0.0003*Math.sin(3*M*rad);
