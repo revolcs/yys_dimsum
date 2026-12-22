@@ -698,7 +698,7 @@ input,select{font:inherit;font-size:1rem;color:var(--ink);background:var(--paper
         <li>寫著「以首次登入起算／起計 N 天」的活動，可以按<b>🗓 改我的 Day 1</b>填自己第一天登入的日期，月曆和倒數會跟著你的日期走（只在活動期間內有效；每台裝置、擁有者和訪客各自記錄）。</li>
         <li><b>⚫ 已結束</b>預設只顯示最近一個星期內結束的活動，最下面可以按「顯示更早的已結束」。</li>
         <li>擁有者可以用<b>📥 批量新增</b>一次貼入多個活動；<b>☑ 批量選取</b>之後可以一次刪除或統一改結束時間。</li>
-        <li>日期可以寫 2026-10-12、1012 或 10/12（跟上面選的日期格式），時間可以用 12 小時或 24 小時，兩個格式都可以在上面選。</li>
+        <li>日期可以寫 2026-10-12、1012 或 10/12（跟上面選的日期格式）；不寫年份時，開始日期會選離正在顯示的月份最近的一年（例如正在看 12 月時打 1/6，就是下一年的 1 月 6 日），結束日期會跟開始日期算，早過開始日期就當下一年（相隔約半年以內）；想指定年份請寫齊四位數，例如 2027-01-26；時間可以用 12 小時或 24 小時，兩個格式都可以在上面選。</li>
         <li>上面可以切換<b>📅 月曆</b>同<b>🗓 日程</b>：日程是遊戲那種橫向七日表，今日在中間，一條條活動橫跨日子，按一條就開返那日。</li>
       </ul>
     </details>
@@ -2695,20 +2695,31 @@ const fmtMD=d=>{const m=d.slice(5,7),dd=d.slice(8);return dfmt()==="md"?`${m}/${
 const dmOf=fmtMD;
 const tDisp=v=>{const t=String(v??"");if(!t||tfmt()!=="12")return t;return t.replace(/(\d{1,2}):(\d{2})/g,(m,h,mi)=>{h=+h;if(h>23)return m;return `${h<12?"上午":"下午"}${h%12||12}:${mi}`})};
 const tParse=v=>{let t=String(v??"").trim();if(!t)return null;const pm=/(下午|pm|p\.m\.)/i.test(t),am=/(上午|am|a\.m\.)/i.test(t);t=t.replace(/(下午|上午|pm|am|p\.m\.|a\.m\.)/ig,"").trim();let m;if(/^\d{3,4}$/.test(t)){const n=t.padStart(4,"0");m=[0,n.slice(0,2),n.slice(2)]}else m=t.match(/^(\d{1,2})\s*[:：時點.]?\s*(\d{2})?$/);if(!m)return null;let h=+m[1],mi=m[2]?+m[2]:0;if(pm&&h<12)h+=12;if(am&&h===12)h=0;if(h>23||mi>59)return null;return String(h).padStart(2,"0")+":"+String(mi).padStart(2,"0")};
-const dParse=(v,ref)=>{const raw=String(v??"").trim();const t=raw.replace(/年|月/g,"-").replace(/日|號/g,"");if(!t)return null;const y0=ref||CAL.y||+hkToday().slice(0,4);let y,m,d,x;const md=dfmt()==="md";
-  if((x=raw.match(/^(?:(\d{4})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*[日號]?$/))){y=x[1]?+x[1]:y0;m=+x[2];d=+x[3]}
+const dParse=(v,ref)=>{const raw=String(v??"").trim();const t=raw.replace(/年|月/g,"-").replace(/日|號/g,"");if(!t)return null;const y0=ref||CAL.y||+hkToday().slice(0,4);let y,m,d,x,ny=false;const md=dfmt()==="md";
+  if((x=raw.match(/^(?:(\d{4})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*[日號]?$/))){ny=!x[1];y=ny?y0:+x[1];m=+x[2];d=+x[3]}
   else if((x=t.match(/^(\d{4})\D*(\d{1,2})\D*(\d{1,2})\D*$/))){y=+x[1];m=+x[2];d=+x[3]}
-  else if((x=t.match(/^(\d{1,2})\D+(\d{1,2})\D*$/))||(x=t.match(/^(\d{2})(\d{2})$/))){y=y0;const a=+x[1],b=+x[2];if(md){m=a;d=b}else{d=a;m=b}}
+  else if((x=t.match(/^(\d{1,2})\D+(\d{1,2})\D*$/))||(x=t.match(/^(\d{2})(\d{2})$/))){ny=true;y=y0;const a=+x[1],b=+x[2];if(md){m=a;d=b}else{d=a;m=b}}
   else if((x=t.match(/^(\d{4})(\d{2})(\d{2})$/))){y=+x[1];m=+x[2];d=+x[3]}
+  else if((x=t.match(/^(\d{1,2})\D+(\d{1,2})\D+(\d{1,2})\D*$/))){
+    /* 三段都是兩位數：先當年份在最後（跟所選格式），日子對不上就當年份在最前，例 27/1/26 = 2027-01-26 */
+    const a=+x[1],b=+x[2],c=+x[3],ok=(Y,M,D)=>M>=1&&M<=12&&D>=1&&D<=new Date(Date.UTC(Y,M,0)).getUTCDate();
+    y=2000+c;if(md){m=a;d=b}else{d=a;m=b}
+    if(/年/.test(raw)||!ok(y,m,d)){y=2000+a;m=b;d=c}
+  }
   else return null;
-  if(!(m>=1&&m<=12))return null;const dim=new Date(Date.UTC(y,m,0)).getUTCDate();if(!(d>=1&&d<=dim))return null;
+  if(!(m>=1&&m<=12))return null;
+  /* 沒寫年份：上一年、今年、下一年之中，選離顯示中的月份（15 號）最近的一年；該年沒有這一天（2/29）就跳過 */
+  if(ny&&!ref){const c=CAL.y?Date.UTC(CAL.y,CAL.m,15):Date.parse(hkToday());let bd=Infinity;for(const Y of [y0,y0-1,y0+1]){const u=new Date(Date.UTC(Y,m-1,d)),g=Math.abs(u-c);if(u.getUTCMonth()===m-1&&g<bd){bd=g;y=Y}}}
+  const dim=new Date(Date.UTC(y,m,0)).getUTCDate();if(!(d>=1&&d<=dim))return null;
   return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`};
-const autoDate=el=>{el.addEventListener("input",()=>{const v=el.value;if(!/^[\d-]*$/.test(v))return;const d=v.replace(/\D/g,"").slice(0,8);if(d.length<5)return;el.value=d.length<=6?`${d.slice(0,4)}-${d.slice(4)}`:`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`});el.addEventListener("change",()=>{const r=dParse(el.value);if(r)el.value=r})};
+/* 結束日期沒寫年份時跟開始日期走（不看顯示中的月份）：同年早過開始日期、而下一年在 200 日以內，就當作跨年（例：12 月開始、結束打 1/26 → 下一年 1 月 26 日） */
+const dEnd=(v,start)=>{if(!start)return dParse(v);const sy=+start.slice(0,4),r=dParse(v,sy);if(r&&r>=start)return r;const n=dParse(v,sy+1);return n&&n>=start&&Date.parse(n)-Date.parse(start)<=200*864e5?n:r};
+const autoDate=(el,startEl)=>{el.addEventListener("input",()=>{const v=el.value;if(!/^[\d-]*$/.test(v))return;const d=v.replace(/\D/g,"").slice(0,8);if(d.length<5)return;el.value=d.length<=6?`${d.slice(0,4)}-${d.slice(4)}`:`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`});el.addEventListener("change",()=>{const r=startEl?dEnd(el.value,dParse(startEl.value)):dParse(el.value);if(r)el.value=r})};
 const BX={parse:null,apply:null,last:null};
 function twoTap(btn,fn){if(btn.dataset.arm){clearTimeout(+btn.dataset.arm);btn.removeAttribute("data-arm");btn.textContent=btn.dataset.lbl||btn.textContent;fn();return}btn.dataset.lbl=btn.textContent;btn.dataset.arm=String(setTimeout(()=>{btn.removeAttribute("data-arm");btn.textContent=btn.dataset.lbl},3000));btn.textContent="確定？"}
 function bxOpen(title,hint,ph,parse,apply){BX.parse=parse;BX.apply=apply;$("bxTitle").textContent=title;$("bxHint").textContent=hint;$("bxText").value="";$("bxText").placeholder=ph;$("bxGo").disabled=false;bxPreview();$("bxScrim").hidden=false}
 function bxPreview(){const r=BX.parse($("bxText").value);BX.last=r;$("bxPrev").textContent=r.items.length?`✓ 認到 ${r.items.length} 項`+(r.errs.length?`；第 ${r.errs.slice(0,8).join("、")} 行看不明，會略過`:""):(r.errs.length?`看不明：第 ${r.errs.slice(0,8).join("、")} 行`:"未有內容");$("bxGo").disabled=!r.items.length}
-function calParse(text){const items=[],errs=[];text.split("\n").forEach((ln,i)=>{const t=ln.trim();if(!t)return;const p=t.split(/[|｜\t]/).map(x=>x.trim());const date=dParse(p[0]);const perm=/^永久/.test(p[1]||"");const endRaw=!perm&&p[1]&&p[1]!=="-"?p[1]:"";const end=endRaw?dParse(endRaw):null;const title=p[2]||"";if(!date||!title||(endRaw&&!end)||(end&&end<date)){errs.push(i+1);return}const tr=p[3]&&p[3]!=="-"?p[3]:"";const er=p[4]&&p[4]!=="-"?p[4]:"";const nt=p[5]&&p[5]!=="-"?p[5]:"";const tgRaw=p[6]&&p[6]!=="-"?p[6]:"";let tags=null;if(tgRaw){if(tgRaw==="不分類")tags=["__none"];else{const ns=tgRaw.split(/[、,，\/]/).map(x=>x.trim()).filter(Boolean),ts=ns.map(matchTag);if(ts.some(x=>!x)){errs.push(i+1);return}tags=[...new Set(ts.map(x=>x.k))]}}items.push({date,end,title,time:normT(tr),endTime:perm?null:(tParse(er)||er||null),note:nt||null,perm,tags})});return{items,errs}}
+function calParse(text){const items=[],errs=[];text.split("\n").forEach((ln,i)=>{const t=ln.trim();if(!t)return;const p=t.split(/[|｜\t]/).map(x=>x.trim());const date=dParse(p[0]);const perm=/^永久/.test(p[1]||"");const endRaw=!perm&&p[1]&&p[1]!=="-"?p[1]:"";const end=endRaw?dEnd(endRaw,date):null;const title=p[2]||"";if(!date||!title||(endRaw&&!end)||(end&&end<date)){errs.push(i+1);return}const tr=p[3]&&p[3]!=="-"?p[3]:"";const er=p[4]&&p[4]!=="-"?p[4]:"";const nt=p[5]&&p[5]!=="-"?p[5]:"";const tgRaw=p[6]&&p[6]!=="-"?p[6]:"";let tags=null;if(tgRaw){if(tgRaw==="不分類")tags=["__none"];else{const ns=tgRaw.split(/[、,，\/]/).map(x=>x.trim()).filter(Boolean),ts=ns.map(matchTag);if(ts.some(x=>!x)){errs.push(i+1);return}tags=[...new Set(ts.map(x=>x.k))]}}items.push({date,end,title,time:normT(tr),endTime:perm?null:(tParse(er)||er||null),note:nt||null,perm,tags})});return{items,errs}}
 const RCODE={"每日":"d","每週":"w","每月":"m","一次性":"o","機率":"r","不定期":"x",d:"d",w:"w",m:"m",o:"o",r:"r",x:"x"};
 function rParse(text){const items=[],errs=[];text.split("\n").forEach((ln,i)=>{const t=ln.trim();if(!t)return;const p=t.split(/[|｜\t]/).map(x=>x.trim());const c=RCODE[p[0]];const n=p[1];if(!c||!n){errs.push(i+1);return}const it={id:"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)+i,c,n};if(c==="r")it.p="d";if(c==="x")it.p="w";const g=p[2]&&p[2]!=="-"?p[2]:"",e=p[3]&&p[3]!=="-"?p[3]:"",x=p[4]&&p[4]!=="-"?p[4]:"",k=Math.max(1,Math.min(30,+p[5]||1));if(g)it.g=g;if(e)it.e=e;if(x)it.x=x;if(k>1)it.k=k;items.push(it)});return{items,errs}}
 const rangeOf=e=>{const en=endOf(e);return en!==e.date?`${dmOf(e.date)} - ${dmOf(en)}`:dmOf(e.date)};
@@ -2842,9 +2853,9 @@ function setView(v){
 function calNeedDb(){if(!S.db||S.owner!==true){toast("只有擁有者可以改");return false}return true}
 async function calDelMany(ids){if(!calNeedDb())return;let n=0;for(const id of ids){try{await S.db.doc("cal/"+id).delete();n++}catch(e){}}toast(`已刪除 ${n} 項`);CAL.picked.delete;ids.forEach(id=>CAL.picked.delete(id));if(!$("calDay").hidden)calRenderDay()}
 async function calBatchApply(items){if(!calNeedDb())return;let n=0;for(const b of items){try{await S.db.collection("cal").add({date:b.date,title:b.title,time:b.time,note:b.note,end:b.end,endTime:b.endTime,perm:!!b.perm,tags:b.tags||null});n++}catch(e){}}const tb=items.filter(b=>TBD(b.time)).length;toast(`已新增 ${n} 項 ✧`+(tb?`；其中 ${tb} 項時間未定，首頁會提醒`:""))}
-async function calBatchEdit(){if(!calNeedDb())return;const ed=$("calbEnd").value.trim(),et=$("calbEndT").value.trim(),tgv=$("calbTag").value;const body={};if(ed){const d=dParse(ed);if(!d){toast("結束日期看不懂，試試 1020 或 10/20");return}body.end=d}if(et){body.endTime=tParse(et)||et}if(!Object.keys(body).length&&!tgv){toast("未填任何改動");return}
+async function calBatchEdit(){if(!calNeedDb())return;const ed=$("calbEnd").value.trim(),et=$("calbEndT").value.trim(),tgv=$("calbTag").value;const body={};const picks=CAL.ev.filter(e=>CAL.picked.has(e.id));if(ed){if(picks.some(e=>!dEnd(ed,e.date))){toast("結束日期看不懂，試試 1020 或 10/20");return}}if(et){body.endTime=tParse(et)||et}if(!ed&&!et&&!tgv){toast("未填任何改動");return}
   const tagFor=e=>{if(tgv==="__auto")return null;if(tgv==="__none")return ["__none"];const k=tgv.slice(1),cur=tagsOf(e).map(t=>t.k);let out=tgv[0]==="+"?[...new Set([...cur,k])]:cur.filter(x=>x!==k);return out.length?out:["__none"]};
-  let n=0;for(const id of [...CAL.picked]){const e=CAL.ev.find(x=>x.id===id);if(!e)continue;const b={...body};if(tgv){b.tags=tagFor(e);b.tag=null}try{await S.db.doc("cal/"+id).update(b);n++}catch(err){}}$("calBE").hidden=true;toast(`已修改 ${n} 項 ✧`);CAL.picked.clear();CAL.selMode=false;renderCal()}
+  let n=0;for(const e of picks){const id=e.id,b={...body};if(ed)b.end=dEnd(ed,e.date);if(tgv){b.tags=tagFor(e);b.tag=null}try{await S.db.doc("cal/"+id).update(b);n++}catch(err){}}$("calBE").hidden=true;toast(`已修改 ${n} 項 ✧`);CAL.picked.clear();CAL.selMode=false;renderCal()}
 function renderWeek(){
   if(!$("calWeek"))return;
   const start=CAL.wk,days=[0,1,2,3,4,5,6].map(i=>addDays(start,i)),end=days[6],today=hkToday();
@@ -2894,7 +2905,7 @@ function calNew(){CAL.eid=null;calFill({date:CAL.sel});$("calEvT").textContent="
 function calEdit(id){const e=CAL.ev.find(x=>x.id===id);if(!e)return;CAL.eid=id;calFill(e);$("calEvT").textContent="修改活動";$("calDelBtn").hidden=S.owner!==true;$("calScrim").hidden=false}
 async function calSave(){
   if(!S.db||S.owner!==true){toast("只有擁有者可以改");return}
-  const date=dParse($("calfDate").value),endRaw=$("calfEnd").value.trim(),end=endRaw?dParse(endRaw):null;
+  const date=dParse($("calfDate").value),endRaw=$("calfEnd").value.trim(),end=endRaw?dEnd(endRaw,date):null;
   const title=$("calfTitle").value.trim(),trRaw=$("calfTime").value.trim(),erRaw=$("calfEndT").value.trim(),note=$("calfNote").value.trim();
   const isM=/維護/.test(title),tbd=!isM&&($("calfTBD").checked||/^(時間)?未定$/.test(trRaw)),endTbdM=isM&&$("calfTBD").checked;const time=tbd?"時間未定":(tParse(trRaw)||trRaw||null),endT=tbd?null:(tParse(erRaw)||erRaw||null);
   if(!date){toast(dfmt()==="md"?"日期看不明，試下 1014 或 10/14":"日期看不明，試下 1410 或 14/10");return}
@@ -2930,7 +2941,7 @@ $("calEndedBtn").onclick=()=>{CAL.showEnded=!CAL.showEnded;renderCal();if(!$("ca
 $("calAdd").onclick=calNew;$("calDayAdd").onclick=calNew;$("calDayClose").onclick=()=>{$("calDay").hidden=true};
 $("calCancel").onclick=()=>{$("calScrim").hidden=true};$("calSaveBtn").onclick=calSave;
 $("calDelBtn").onclick=()=>{$("calfConfirm").hidden=false};$("calfNo").onclick=()=>{$("calfConfirm").hidden=true};$("calfYes").onclick=calDel;
-autoDate($("calfDate"));autoDate($("calfEnd"));$("calfPerm").onchange=permSync;$("calfTBD").onchange=tbdSync;
+autoDate($("calfDate"));autoDate($("calfEnd"),$("calfDate"));$("calfPerm").onchange=permSync;$("calfTBD").onchange=tbdSync;
 document.querySelectorAll("[data-df]").forEach(b=>b.onclick=()=>{pref("calDF",b.dataset.df);syncSet();renderCal();renderCalTop();if(!$("calDay").hidden)calRenderDay()});
 document.querySelectorAll("[data-tf]").forEach(b=>b.onclick=()=>{pref("calTF",b.dataset.tf);syncSet();renderCal();if(!$("calDay").hidden)calRenderDay()});
 function syncSet(){dateHints();document.querySelectorAll("[data-df]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.df===dfmt())));document.querySelectorAll("[data-tf]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.tf===tfmt())))}
@@ -2943,11 +2954,11 @@ function d1Open(id){const raw=CAL.ev.find(x=>x.id===id);if(!raw)return;const n=d
   $("d1In").value=d1Get(raw);$("d1Scrim").hidden=false}
 $("d1Cancel").onclick=()=>{$("d1Scrim").hidden=true};
 $("d1Reset").onclick=()=>{const raw=CAL.ev.find(x=>x.id===D1ID);if(raw)pref(d1Key(raw),"");$("d1Scrim").hidden=true;renderCal();renderCalTop();toast("已改回活動開始日")};
-$("d1Save").onclick=()=>{const raw=CAL.ev.find(x=>x.id===D1ID);if(!raw)return;const v=dParse($("d1In").value,+raw.date.slice(0,4));const lo=raw.date,hi=raw.end||raw.date;
+$("d1Save").onclick=()=>{const raw=CAL.ev.find(x=>x.id===D1ID);if(!raw)return;const v=dEnd($("d1In").value,raw.date);const lo=raw.date,hi=raw.end||raw.date;
   if(!v){toast("日期看不懂，試試 1012 或 10/12");return}
   if(v<lo||v>hi){toast(`要在 ${fmtMD(lo)} 到 ${fmtMD(hi)} 之間`);return}
   pref(d1Key(raw),v);$("d1Scrim").hidden=true;renderCal();renderCalTop();if(!$("calDay").hidden)calRenderDay();toast(`Day 1 設為 ${fmtMD(v)} ✧`)};
-autoDate($("d1In"));
+autoDate($("d1In"),{get value(){return CAL.ev.find(x=>x.id===D1ID)?.date||""}});
 let TG=[];
 function renderTG(){$("tgList").innerHTML=TG.map(t=>`<div class="tgrow" data-tk="${esc(t.k)}"><input type="text" maxlength="20" value="${esc(t.name)}" data-tn="${esc(t.k)}" aria-label="標籤名稱"><input type="text" maxlength="80" class="tgkw" value="${esc((t.kw||[]).join("、"))}" data-tkw="${esc(t.k)}" placeholder="自動分類關鍵字（用、分隔）" aria-label="自動分類關鍵字"><div class="tgsw">${CAL_PRESET.map(c=>`<button type="button" class="tgc${c===t.color?" on":""}" style="background:${c}" data-tc="${esc(t.k)}" data-col="${c}" aria-label="顏色 ${c}"></button>`).join("")}</div><button type="button" class="btn ghost cbtn cbdel" data-tdel="${esc(t.k)}">刪</button></div>`).join("")||`<div class="empty" style="padding:10px 0">暫時沒有標籤</div>`;
   $("tgList").querySelectorAll("[data-tn]").forEach(i=>i.oninput=()=>{const t=TG.find(x=>x.k===i.dataset.tn);if(t)t.name=i.value});
