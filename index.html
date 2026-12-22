@@ -690,7 +690,7 @@ input,select{font:inherit;font-size:1rem;color:var(--ink);background:var(--paper
       <summary>📖 行事月曆使用說明</summary>
       <ul>
         <li>頂部會顯示今日日期，同<b>下次維護</b>、<b>即將結束</b>的倒數，一直固定在度。</li>
-        <li>維護：日期數字的底色變成磚紅；活動結束：金色；一般活動：每個一色，月曆上的細線同下面列表的色條對得返。</li>
+        <li>維護：日期數字的底色變成磚紅；活動結束：金色；一般活動：跟標籤顏色，月曆上的細線同下面列表的色條對得返；同一日有幾個同色活動，只會畫一條線，按那日就看到全部。</li>
         <li>下面每個活動都有日期範圍（dd/mm - dd/mm）同距離結束的時間。</li>
         <li>按一個日子，會彈出當日的活動；只有擁有者可以新增、修改、刪除，朋友打開只是看。</li>
         <li>一般活動可以選一個或多個標籤（預設有<b>活動-期間限定</b>、<b>活動-特別加成</b>、<b>活動-課金相關</b>、<b>活動-召喚(抽卡)相關</b>）；擁有者按<b>🏷 管理標籤</b>可以自己增減、改名、換顏色。</li>
@@ -2784,8 +2784,15 @@ function renderCal(){
       }
     }
     segs.sort((a,b)=>a.c0-b.c0||b.c1-a.c1);
+    /* 同一種顏色、日子有重疊的活動合成一條，每日每色只畫一次 */
+    const bars=[],openBar={};
+    for(const s of segs){
+      const col=evColor(s.e),b=openBar[col];
+      if(b&&s.c0<=b.c1){b.items.push(s);if(s.c0===b.c0&&s.cl)b.cl=true;if(s.c1>b.c1){b.c1=s.c1;b.cr=s.cr}else if(s.c1===b.c1&&s.cr)b.cr=true}
+      else bars.push(openBar[col]={col,c0:s.c0,c1:s.c1,cl:s.cl,cr:s.cr,items:[s]});
+    }
     const lanes=[];
-    for(const s of segs){let L=0;while(lanes[L]!==undefined&&lanes[L]>=s.c0)L++;lanes[L]=s.c1;s.lane=L}
+    for(const s of bars){let L=0;while(lanes[L]!==undefined&&lanes[L]>=s.c0)L++;lanes[L]=s.c1;s.lane=L}
     const H=30+Math.max(1,lanes.length)*9+6;
     h+=`<div class="calweek" style="grid-template-rows:${H}px">`;
     for(let c=0;c<7;c++){
@@ -2794,9 +2801,10 @@ function renderCal(){
       const k=ymdOf(CAL.y,CAL.m,day);
       h+=`<button type="button" class="calcell${evOn(k).some(x=>kindOf(x)==="m")?" mt":""}${k===today?" today":""}${k===CAL.sel?" sel":""}" data-d="${k}" aria-label="${k}"><b>${day}</b></button>`;
     }
-    for(const s of segs){
-      const e=s.e,col=evColor(e),ttl=esc(e.title);
+    for(const s of bars){
+      const col=s.col;
       for(let c=s.c0;c<=s.c1;c++){
+        const ttl=esc(s.items.filter(x=>x.c0<=c&&x.c1>=c).map(x=>x.e.title).join("、"));
         const day=w*7+c-first+1,cls=`cbar${c===s.c0&&!s.cl?" rl":""}${c===s.c1&&!s.cr?" rr":""}`;
         h+=`<button type="button" class="${cls}" data-d="${ymdOf(CAL.y,CAL.m,day)}" style="--kc:${col};top:${28+s.lane*9}px;left:calc(${c} * 100% / 7 + 6px);width:calc(100% / 7 - 12px)" title="${ttl}" aria-label="${ttl}"></button>`;
       }
